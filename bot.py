@@ -6,7 +6,11 @@ app launch via registry lookup), voice message transcription.
 
 import os
 import re
-import winreg
+import sys
+
+IS_WINDOWS = sys.platform == "win32"
+if IS_WINDOWS:
+    import winreg
 import asyncio
 import logging
 import smtplib
@@ -22,7 +26,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 import httpx
 import psutil
-from PIL import ImageGrab
+if IS_WINDOWS:
+    from PIL import ImageGrab
 from telegram import Update
 from telegram.ext import (
     Application,
@@ -90,6 +95,8 @@ async def deny(update: Update) -> None:
 _APP_CACHE: dict[str, str] = {}  # name_lower -> full_exe_path
 
 def _scan_registry_key(hive, key_path: str, cache: dict) -> None:
+    if not IS_WINDOWS:
+        return
     try:
         key = winreg.OpenKey(hive, key_path)
         i = 0
@@ -150,6 +157,8 @@ def _scan_registry_key(hive, key_path: str, cache: dict) -> None:
 def build_app_cache() -> dict[str, str]:
     """Scan Windows registry to build app name → exe path mapping."""
     cache: dict[str, str] = {}
+    if not IS_WINDOWS:
+        return cache
     keys = [
         (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
         (winreg.HKEY_LOCAL_MACHINE, r"Software\Wow6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -272,6 +281,8 @@ def find_app_path(query: str) -> str | None:
 
 def run_pc_command(cmd: str, timeout: int = PC_COMMAND_TIMEOUT) -> tuple[bool, str]:
     """Execute a PowerShell command. Returns (success, output)."""
+    if not IS_WINDOWS:
+        return False, "❌ Управление ПК доступно только при запуске бота на Windows."
     try:
         ps_cmd = (
             "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
@@ -302,6 +313,8 @@ def run_pc_command(cmd: str, timeout: int = PC_COMMAND_TIMEOUT) -> tuple[bool, s
 
 def launch_app(app_query: str) -> tuple[bool, str]:
     """Launch a GUI application by name, .lnk shortcut, UWP app, or full path."""
+    if not IS_WINDOWS:
+        return False, "❌ Запуск приложений доступен только при запуске бота на Windows."
     path = find_app_path(app_query)
     if not path:
         if os.path.exists(app_query):
@@ -341,6 +354,8 @@ def launch_app(app_query: str) -> tuple[bool, str]:
 
 def open_url(url: str) -> tuple[bool, str]:
     """Open a URL or file using Windows default handler (default browser, etc.)."""
+    if not IS_WINDOWS:
+        return False, "❌ Открытие URL доступно только при запуске бота на Windows."
     try:
         # cmd /c start is the safest way — respects default browser (Edge, Firefox, etc.)
         subprocess.Popen(
@@ -353,6 +368,8 @@ def open_url(url: str) -> tuple[bool, str]:
 
 
 def take_screenshot() -> tuple[bool, str]:
+    if not IS_WINDOWS:
+        return False, "❌ Скриншот доступен только при запуске на Windows."
     try:
         img = ImageGrab.grab()
         tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
